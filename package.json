@@ -1,0 +1,29 @@
+{
+  "name": "invoice-merge-print",
+  "version": "2.0.0",
+  "description": "发票合并打印工具 - 本地桌面版（真实打印机 + PDF 合并）",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "com.fangchao.invoiceprint",
+    "productName": "发票合并打印工具",
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "dependencies": {
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^3.11.174"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  }
+}
