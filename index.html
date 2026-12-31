@@ -309,10 +309,10 @@ select.control{appearance:none;background-image:url("data:image/svg+xml;utf8,<sv
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 
 const LAYOUTS=[
-  {n:'1页',c:1,r:1}, {n:'2页·左右',c:2,r:1}, {n:'2页·上下',c:1,r:2},
+  {n:'1页',c:1,r:1}, {n:'2页·左右',c:2,r:1,landscape:true}, {n:'2页·上下',c:1,r:2},
   {n:'3页·上1下2',c:2,r:2,cells:[{c:0,r:0,cs:2,rs:1},{c:0,r:1,cs:1,rs:1},{c:1,r:1,cs:1,rs:1}]},
   {n:'4页',c:2,r:2}, {n:'6页',c:2,r:3}, {n:'9页',c:3,r:3},
-  {n:'6页·横',c:3,r:2}, {n:'8页',c:2,r:4}, {n:'12页',c:3,r:4}
+  {n:'6页·横',c:3,r:2,landscape:true}, {n:'8页',c:2,r:4}, {n:'12页',c:3,r:4}
 ];
 function cellsOf(L){return L.cells||Array.from({length:L.c*L.r},(_,k)=>({c:k%L.c,r:Math.floor(k/L.c),cs:1,rs:1}));}
 const MAX_SLOTS=Math.max(...LAYOUTS.map(L=>cellsOf(L).length));
@@ -386,6 +386,7 @@ function setLayout(i){
     el.style.gridRow=`${cell.r+1}/span ${cell.rs}`;
   });
   if(state.sel>=n)state.sel=-1;
+  setOrient(!!L.landscape);
   syncSel();renderPicker();toast('已切换：'+L.n);
 }
 
