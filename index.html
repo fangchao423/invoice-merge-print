@@ -105,24 +105,10 @@ body.electron .titlebar button,body.electron .titlebar .ver{-webkit-app-region:n
 /* ============ A4 纸张：视觉主角（尺寸由 fitPaper 计算） ============ */
 .paper{flex:none;position:relative;counter-reset:slot;padding:16px;display:grid;gap:9px;border-radius:1px;
   background-color:var(--paper);
-  background-image:
-    linear-gradient(var(--crop),var(--crop)),linear-gradient(var(--crop),var(--crop)),
-    linear-gradient(var(--crop),var(--crop)),linear-gradient(var(--crop),var(--crop)),
-    linear-gradient(var(--crop),var(--crop)),linear-gradient(var(--crop),var(--crop)),
-    linear-gradient(var(--crop),var(--crop)),linear-gradient(var(--crop),var(--crop));
-  background-position:
-    4px 0,4px 0,calc(100% - 4px) 0,calc(100% - 4px) 0,
-    4px 100%,4px 100%,calc(100% - 4px) 100%,calc(100% - 4px) 100%;
-  background-size:
-    1px 12px,12px 1px,1px 12px,12px 1px,
-    1px 12px,12px 1px,1px 12px,12px 1px;
-  background-repeat:no-repeat;
   box-shadow:var(--shadow),0 0 0 1px rgba(0,0,0,.07)}
-.paper::before{content:"";position:absolute;left:16px;right:16px;top:5px;height:6px;pointer-events:none;
-  background:repeating-linear-gradient(90deg,var(--crop) 0 1px,transparent 1px 10px);opacity:.5}
 .paper::after{content:"A4   210 × 297 mm";position:absolute;bottom:4px;right:16px;pointer-events:none;
   font:600 8px var(--mono);letter-spacing:.6px;color:var(--crop)}
-.slot{position:relative;counter-increment:slot;border:1px dashed var(--crop);border-radius:2px;background:var(--paper-2);
+.slot{position:relative;counter-increment:slot;border:1px solid var(--crop);border-radius:2px;background:var(--paper-2);
   display:grid;place-items:center;overflow:hidden;transition:transform .16s,background .16s,border-color .16s;min-width:0;min-height:0}
 .slot:not(.filled)::before{content:counter(slot,decimal-leading-zero);position:absolute;top:5px;left:7px;z-index:2;pointer-events:none;
   font:700 8px var(--mono);color:var(--onpaper)}
@@ -294,9 +280,6 @@ select.control{appearance:none;background-image:url("data:image/svg+xml;utf8,<sv
             <label class="opt radio"><input type="radio" name="color" value="彩色">彩色打印</label>
             <label class="opt radio"><input type="radio" name="color" value="灰度" checked>黑白（灰度）</label>
           </div>
-          <div class="opts" style="margin-top:12px">
-            <label class="opt check"><input type="checkbox" id="crop" checked>显示剪切线</label>
-          </div>
         </div>
         <div class="actions">
           <button class="btn wide primary" id="printBtn"><svg class="icon"><use href="#i-print"/></svg>开始打印</button>
@@ -334,7 +317,10 @@ const LAYOUTS=[
   {n:'6页·横',c:3,r:2}, {n:'8页',c:2,r:4}, {n:'12页',c:3,r:4}
 ];
 function cellsOf(L){return L.cells||Array.from({length:L.c*L.r},(_,k)=>({c:k%L.c,r:Math.floor(k/L.c),cs:1,rs:1}));}
-const state={files:[],seq:0,layout:2,landscape:false,slots:Array.from({length:cellsOf(LAYOUTS[2]).length},()=>null),menuSlot:-1,sel:-1};
+const MAX_SLOTS=Math.max(...LAYOUTS.map(L=>cellsOf(L).length));
+const slotCount=()=>cellsOf(LAYOUTS[state.layout]).length;
+/* slots 固定 MAX_SLOTS 长度：切换版式只改变可见格数，绝不丢弃已放入的文件 */
+const state={files:[],seq:0,layout:2,landscape:false,slots:Array.from({length:MAX_SLOTS},()=>null),menuSlot:-1,sel:-1};
 
 /* PDF 渲染引擎：worker 转 blob（file:// 下相对路径会被跨域拦截） */
 (function initPdf(){
@@ -387,12 +373,22 @@ function renderPicker(){
   });
 }
 function setLayout(i){
+  // 重复点击当前版式：直接返回，不重载纸面
   if(i===state.layout)return;
-  const old=state.slots.slice();state.layout=i;
-  const n=cellsOf(LAYOUTS[i]).length;
-  state.slots=Array.from({length:n},(_,k)=>old[k]||null);
+  state.layout=i;
+  const L=LAYOUTS[i],cells=cellsOf(L),n=cells.length,paper=$('#paper');
+  paper.style.gridTemplateColumns=`repeat(${L.c},1fr)`;
+  paper.style.gridTemplateRows=`repeat(${L.r},1fr)`;
+  // 原地重排格位，不重建 DOM，避免闪一下空模板
+  $$('.slot').forEach((el,k)=>{
+    if(k>=n){el.style.display='none';return;}
+    const cell=cells[k];
+    el.style.display='';
+    el.style.gridColumn=`${cell.c+1}/span ${cell.cs}`;
+    el.style.gridRow=`${cell.r+1}/span ${cell.rs}`;
+  });
   if(state.sel>=n)state.sel=-1;
-  renderPicker();renderPaper();toast('已切换：'+LAYOUTS[i].n);
+  syncSel();renderPicker();toast('已切换：'+L.n);
 }
 
 /* 文件池 */
@@ -407,11 +403,15 @@ function addFiles(list,target){
     if(!img)renderPdfPreview(item);
     add++;
   });
-  // 自动铺入空槽（默认充满框架）；拖到指定格时优先放该格
+  // 拖到指定格：立即替换该格原文件；其余文件从指定格往后找空槽，全满则顺序覆盖
+  const vis=slotCount(),hasTarget=target!=null&&target>=0&&target<vis,start=hasTarget?target:0;
   added.forEach((f,k)=>{
-    let i;
-    if(k===0&&target!=null&&target>=0&&target<state.slots.length&&!state.slots[target])i=target;
-    else i=state.slots.findIndex(s=>!s);
+    let i=-1;
+    if(k===0&&hasTarget)i=target;
+    else{
+      for(let off=0;off<vis&&i<0;off++){const j=(start+off)%vis;if(!state.slots[j]){i=j;break;}}
+      if(i<0)i=(start+k)%vis;
+    }
     if(i>=0)state.slots[i]={fileId:f.id,rot:0,zoom:1,dx:0,dy:0};
   });
   if(target!=null&&target>=0)state.sel=target;
@@ -443,9 +443,11 @@ function renderPaper(){
   paper.style.gridTemplateRows=`repeat(${L.r},1fr)`;
   paper.innerHTML='';
   const cells=cellsOf(L);
-  state.slots.forEach((s,i)=>{
+  for(let i=0;i<MAX_SLOTS;i++){
+    const s=state.slots[i];
     const el=document.createElement('div');el.className='slot'+(s?' filled':'')+(state.sel===i?' sel':'');el.dataset.slot=i;
-    const cell=cells[i]||{c:i%L.c,r:Math.floor(i/L.c),cs:1,rs:1};
+    if(i>=cells.length){el.style.display='none';paper.appendChild(el);continue;}
+    const cell=cells[i];
     el.style.gridColumn=`${cell.c+1}/span ${cell.cs}`;el.style.gridRow=`${cell.r+1}/span ${cell.rs}`;
     if(!s){
       el.innerHTML='<div class="ph"><svg class="icon"><use href="#i-plus"/></svg>拖入发票</div>';
@@ -479,7 +481,7 @@ function renderPaper(){
     });
     el.addEventListener('contextmenu',e=>{e.preventDefault();state.sel=i;syncSel();openMenu(i,e.clientX,e.clientY);});
     paper.appendChild(el);
-  });
+  }
 }
 function syncSel(){$$('.slot').forEach(el=>el.classList.toggle('sel',+el.dataset.slot===state.sel));}
 /* 槽内编辑：拖动移动 / 滚轮缩放 / 角柄缩放 / 双击复位 */
@@ -580,8 +582,9 @@ async function loadPrinters(){
   const m=list.find(p=>p.name===prev);if(m)sel.value=m.name;else{const d=list.find(p=>p.isDefault);if(d)sel.value=d.name;}
 }
 function buildPrintRoot(){
-  const L=LAYOUTS[state.layout],cells=cellsOf(L),per=cells.length,pages=[],root=$('#printRoot'),crop=$('#crop').checked;
-  for(let i=0;i<state.slots.length;i+=per)pages.push(state.slots.slice(i,i+per));
+  const L=LAYOUTS[state.layout],cells=cellsOf(L),per=cells.length,pages=[],root=$('#printRoot');
+  const vis=state.slots.slice(0,per);
+  for(let i=0;i<vis.length;i+=per)pages.push(vis.slice(i,i+per));
   root.innerHTML='';
   pages.forEach(group=>{
     const p=document.createElement('div');p.className='p-page';
@@ -591,7 +594,7 @@ function buildPrintRoot(){
     group.forEach((s,k)=>{
       const cell=cells[k]||{c:k%L.c,r:Math.floor(k/L.c),cs:1,rs:1};
       const c=document.createElement('div');
-      c.style.cssText='position:relative;display:grid;place-items:center;overflow:hidden;'+(crop?'border:1px dashed #94a3b8;':'')+
+      c.style.cssText='position:relative;display:grid;place-items:center;overflow:hidden;'+
         `grid-column:${cell.c+1}/span ${cell.cs};grid-row:${cell.r+1}/span ${cell.rs};`;
       if(s){const f=state.files.find(x=>x.id===s.fileId),src=f&&outSrcOf(f);
         if(src){const wrap=document.createElement('div');
@@ -606,8 +609,8 @@ function buildPrintRoot(){
   });
 }
 async function waitHiRes(){
-  // 等所有 PDF 槽位的 300dpi 图渲染完成，最多约 6 秒，避免打出低清
-  const pdfs=state.slots.filter(Boolean).map(s=>state.files.find(x=>x.id===s.fileId)).filter(f=>f&&f.ext==='PDF'&&!f.printSrc);
+  // 等所有可见 PDF 槽位的 300dpi 图渲染完成，最多约 6 秒，避免打出低清
+  const pdfs=state.slots.slice(0,slotCount()).filter(Boolean).map(s=>state.files.find(x=>x.id===s.fileId)).filter(f=>f&&f.ext==='PDF'&&!f.printSrc);
   if(!pdfs.length)return true;
   toast('PDF 高清渲染中…');
   const t0=Date.now();
@@ -618,7 +621,7 @@ async function waitHiRes(){
   return pdfs.every(f=>f.printSrc);
 }
 async function doPrint(){
-  if(!state.slots.some(Boolean)){toast('A4 纸上还没有文件');return;}
+  if(!state.slots.slice(0,slotCount()).some(Boolean)){toast('A4 纸上还没有文件');return;}
   await waitHiRes();
   buildPrintRoot();
   // 等所有图片解码完成，避免静默打印出空白
@@ -628,10 +631,10 @@ async function doPrint(){
   const r=await window.desktop.doPrint(o);toast(r.msg);
 }
 async function doExport(){
-  if(!state.slots.some(Boolean)){toast('A4 纸上还没有文件');return;}
+  if(!state.slots.slice(0,slotCount()).some(Boolean)){toast('A4 纸上还没有文件');return;}
   await waitHiRes();
   const L=LAYOUTS[state.layout],slots=[];
-  for(const s of state.slots){
+  for(const s of state.slots.slice(0,cellsOf(L).length)){
     if(!s){slots.push(null);continue;}
     const f=state.files.find(x=>x.id===s.fileId);if(!f){slots.push(null);continue;}
     let bytes;
@@ -641,7 +644,7 @@ async function doExport(){
     }else{const buf=await f.raw.arrayBuffer();bytes=Array.from(new Uint8Array(buf));}
     slots.push({name:f.name,bytes,rot:s.rot,zoom:s.zoom,dx:s.dx,dy:s.dy,ext:f.ext==='PDF'?'PNG':f.ext});
   }
-  const r=await window.desktop.exportSheet({slots,cols:L.c,rows:L.r,cells:cellsOf(L),landscape:state.landscape,crop:$('#crop').checked});
+  const r=await window.desktop.exportSheet({slots,cols:L.c,rows:L.r,cells:cellsOf(L),landscape:state.landscape,crop:false});
   if(r.ok)toast('已导出 PDF（'+r.pages+' 页）');else if(!r.canceled)toast(r.msg);
 }
 
