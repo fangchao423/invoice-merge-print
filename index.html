@@ -653,7 +653,7 @@ $('#addBtn').onclick=()=>$('#fileInput').click();
 $('#fileInput').onchange=e=>{addFiles(e.target.files);e.target.value='';};
 function setOrient(l){state.landscape=l;
   $('#portraitBtn').classList.toggle('on',!l);$('#landscapeBtn').classList.toggle('on',l);
-  $('#paper').classList.toggle('landscape',l);}
+  $('#paper').classList.toggle('landscape',l);fitPaper();}
 $('#portraitBtn').onclick=()=>setOrient(false);
 $('#landscapeBtn').onclick=()=>setOrient(true);
 $('#refreshBtn').onclick=()=>loadPrinters().then(()=>toast('打印机列表已刷新'));
