@@ -229,7 +229,6 @@ select.control{appearance:none;background-image:url("data:image/svg+xml;utf8,<sv
 <symbol id="i-restore" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="7" width="13" height="13" rx="1"/><path d="M8 7V4h12v12h-3"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></symbol>
-<symbol id="i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
 </svg>
 
 <div class="app">
@@ -283,8 +282,7 @@ select.control{appearance:none;background-image:url("data:image/svg+xml;utf8,<sv
         </div>
         <div class="actions">
           <button class="btn wide primary" id="printBtn"><svg class="icon"><use href="#i-print"/></svg>开始打印</button>
-          <button class="btn" id="exportBtn"><svg class="icon"><use href="#i-download"/></svg>导出 PDF</button>
-          <button class="btn danger" id="cancelBtn"><svg class="icon"><use href="#i-stop"/></svg>取消</button>
+          <button class="btn wide" id="exportBtn"><svg class="icon"><use href="#i-download"/></svg>导出 PDF</button>
         </div>
       </div>
     </aside>
@@ -666,7 +664,6 @@ $('#propBtn').onclick=async()=>{
 };
 $('#printBtn').onclick=doPrint;
 $('#exportBtn').onclick=doExport;
-$('#cancelBtn').onclick=()=>toast('打印任务已取消');
 $('#themeBtn').onclick=()=>{const d=document.documentElement.dataset.theme==='dark';document.documentElement.dataset.theme=d?'light':'dark';};
 
 /* 拖到舞台空白处 */
